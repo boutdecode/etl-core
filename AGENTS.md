@@ -2,15 +2,15 @@
 
 ## Project overview
 
-**ETLCoreBundle** is a reusable **Symfony Bundle** (`boutdecode/etl-core-bundle`) providing a configurable ETL (Extract / Transform / Load) pipeline engine.
+**ETLCore** (`boutdecode/etl-core-bundle`) is a **framework-agnostic PHP library** providing a configurable ETL (Extract / Transform / Load) pipeline engine: domain model, middleware chains, CQS contracts and Flow-PHP based steps.
 
-- Bundle namespace: `BoutDeCode\ETLCoreBundle\`
+- Namespace: `BoutDeCode\ETLCoreBundle\` (kept for backward compatibility)
 - Test namespace: `BoutDeCode\ETLCoreBundle\Tests\`
-- Symfony compatibility: `^6.4 || ^7.0`
 - PHP: `>= 8.3`
-- Symfony bundle, DI extension, compiler passes and service/package YAML live in `boutdecode/etl-bundle` (`BoutDeCode\ETLBundle\`). Config tree key: `boutdecode_etl_core`.
+- Allowed runtime dependencies: `flow-php/*`, `psr/log`, `webmozart/assert`, `symfony/yaml`, `symfony/expression-language`. Nothing else from a framework.
+- The Symfony integration (bundle, DI extension, compiler passes, service/package YAML, Messenger, Scheduler, Workflow, Console, Mailer, Doctrine, API Platform) lives in `boutdecode/etl-bundle` (`BoutDeCode\ETLBundle\`). The config tree key is still `boutdecode_etl_core`.
 
-This is a **bundle, not a Symfony application**. There is no `bin/console`, no `.env`, no `config/` app directory, no `public/` folder. Do not add any of those.
+This is a **library**: no bundle class, no `bin/console`, no `.env`, no `config/` directory, no `Resources/`. Do not add any of those.
 
 ---
 
@@ -18,49 +18,17 @@ This is a **bundle, not a Symfony application**. There is no `bin/console`, no `
 
 ```
 src/
-├── Core/                           # Central domain: Pipeline, Step, Workflow, Context
-│   ├── Domain/
-│   │   ├── DTO/                    # Context (the central pass-through object)
-│   │   ├── Enum/                   # PipelineStatus, etc.
-│   │   ├── Model/                  # Interfaces + abstract base classes
-│   │   ├── Factory/
-│   │   └── Data/
-│   └── Infrastructure/
-│       └── Persistence/ORM/        # Doctrine entities & repositories
-├── ETL/                            # ETL-specific logic
-│   ├── Domain/
-│   │   ├── Model/                  # AbstractExtractorStep, AbstractTransformerStep, AbstractLoaderStep + interfaces
-│   │   └── Resolver/               # StepResolver / DefaultStepResolver
-│   └── Infrastructure/
-│       └── Step/
-│           ├── Extractor/          # CsvFileExtractStep, ApiExtractStep, XmlFileExtractStep
-│           ├── Transformer/        # FilterTransformStep, DataMappingTransformStep
-│           └── Loader/             # JsonFileLoadStep, DatabaseLoadStep
-├── Run/                            # Execution engine
-│   ├── Domain/
-│   │   ├── Runner/                 # PipelineRunner interface + DefaultPipelineRunner
-│   │   ├── Middleware/             # Middleware interface, chains, CycleLife (Pipeline + Step)
-│   │   ├── Specification/
-│   │   ├── Workflow/
-│   │   ├── Enum/
-│   │   ├── Model/
-│   │   ├── Factory/
-│   │   ├── Data/
-│   │   └── Instrumentation/
-│   └── Infrastructure/
-│       ├── Persistence/ORM/        # PipelineHistory, StepHistory entities & repos
-│       ├── Scheduler/              # PipelineScheduler (Symfony Scheduler)
-│       ├── Workflow/               # Symfony Workflow integration
-│       └── Instrumentation/
-└── CQS/                            # Command / Query Separation
-    ├── Application/
-    │   ├── Operation/
-    │   │   ├── Command/            # CommandBus interface, CommandHandler, Command, AsyncCommand
-    │   │   └── Query/              # QueryBus interface, QueryHandler, Query, AsyncQuery
-    │   ├── Exception/
-    │   └── Instrumentation/
-    └── Infrastructure/
-        └── Messenger/              # MessengerCommandBus, MessengerQueryBus
+├── Core/Domain/                    # Pipeline, Step, Workflow models, Context DTO, persister/provider/factory contracts
+├── ETL/
+│   ├── Domain/                     # Step abstractions, StepResolver, #[AsExecutableStep]
+│   └── Infrastructure/Step/        # Flow-PHP based Extractor / Transformer / Loader steps
+├── Run/
+│   ├── Domain/                     # PipelineRunner, Middleware chains and CycleLife, PipelineWorkflow, ExpressionScheduler, Logger contract
+│   ├── Application/                # Run command handlers
+│   └── Infrastructure/Console/     # WorkflowFileLoader (JSON/YAML)
+├── CQS/Application/                # CommandBus / QueryBus contracts, handlers, Logger contract
+├── Statistics/                     # Domain, Application and PipelineStatisticMiddleware
+└── Notifications/                  # Domain and NotificationMiddleware
 ```
 
 ---
@@ -79,26 +47,26 @@ src/
 - `Domain/` layers must not depend on `Infrastructure/` layers.
 - The `Context` DTO (`Core\Domain\DTO\Context`) is the sole object passed between steps.
 
-### Bundle rules
-- Do **not** create a `Kernel.php`, `config/` app directory, `public/`, `.env`, or any Symfony application scaffolding.
-- Do **not** add `#[AsMessageHandler]` to handlers — the bundle's `build()` method handles autoconfiguration via `registerForAutoconfiguration`.
-- Do **not** reference `Sylius\Resource\*` or `Sylius\Component\*` — those are UI-layer concerns excluded from this bundle.
+### Library rules
+- Do **not** import `Symfony\Component\*` (except `Yaml` and `ExpressionLanguage`), `Doctrine\*` or any other framework namespace in `src/`. Framework adapters belong in `boutdecode/etl-bundle`.
+- Do **not** create a `Kernel.php`, a bundle class, `config/`, `public/`, `.env` or any application scaffolding.
+- Do **not** reference `Sylius\Resource\*` or `Sylius\Component\*`.
 - All `declare(strict_types=1);` must be present at the top of every PHP file.
 
 ### CQS
 - Commands modify state, return `void`.
 - Queries read state, return data.
-- Implement `AsyncCommand` or `AsyncQuery` to opt into async Messenger transport.
-- Handler classes implement `CommandHandler` or `QueryHandler` — no attribute needed.
+- Implement `AsyncCommand` or `AsyncQuery` to mark a message as asynchronous; the bus implementation (etl-bundle: Messenger) decides how.
+- Handler classes implement `CommandHandler` or `QueryHandler`; etl-bundle registers them on the right bus.
 
 ### Middleware
 - Implement `BoutDeCode\ETLCoreBundle\Run\Domain\Middleware\Middleware`.
-- Tag with `boutdecode_etl_core.pipeline_middleware` (pipeline-level) or `boutdecode_etl_core.step_middleware` (step-level).
+- etl-bundle tags them with `boutdecode_etl_core.pipeline_middleware` (pipeline-level) or `boutdecode_etl_core.step_middleware` (step-level).
 - Use `priority` to control ordering (higher runs first). Built-in range: -100 to 100.
 
 ### ETL steps
 - Extend `AbstractExtractorStep`, `AbstractTransformerStep`, or `AbstractLoaderStep`.
-- All `ExecutableStep` implementations are auto-tagged `boutdecode_etl_core.executable_step` via `_instanceof`.
+- etl-bundle tags every `ExecutableStep` implementation `boutdecode_etl_core.executable_step`.
 - Steps communicate exclusively through `Context::getInput()` / `Context::setResult()` / `Context::getConfigurationValue()`.
 
 ---
@@ -109,7 +77,7 @@ src/
 composer install
 ```
 
-No database, no server, no `.env` needed for the bundle itself.
+No database, no server, no `.env`, no framework needed.
 
 ---
 
@@ -175,10 +143,7 @@ composer test:integration
 
 ## Service configuration
 
-- Services are wired by `boutdecode/etl-bundle` (`src/Resources/config/core_services.yaml` and `core_prototype.php`).
-- The three Messenger bus IDs are: `command.bus`, `query.bus`, `event.bus`.
-- Tagged iterator IDs: `boutdecode_etl_core.executable_step`, `boutdecode_etl_core.step_middleware`, `boutdecode_etl_core.pipeline_middleware`.
-- When adding a new built-in middleware, register it explicitly in etl-bundle's `core_services.yaml` with its tag and priority — do not rely solely on autowiring for tagged services.
+Services are wired by `boutdecode/etl-bundle` (`src/Resources/config/core_services.yaml`, `services.yaml` and `core_prototype.php`). Bus ids, tag names and parameters (`boutdecode_etl_core.*`) are defined there. When adding a built-in middleware to the core, register it with its tag and priority in etl-bundle's `core_services.yaml`.
 
 ---
 

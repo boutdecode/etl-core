@@ -1,28 +1,23 @@
 {
     "name": "boutdecode/etl-core-bundle",
-    "description": "Symfony Bundle providing a configurable ETL (Extract/Transform/Load) pipeline engine with CQS, scheduling and workflow support.",
-    "type": "symfony-bundle",
+    "description": "Framework-agnostic ETL (Extract/Transform/Load) pipeline engine with CQS, middleware and workflow support. Symfony integration is provided by boutdecode/etl-bundle.",
+    "type": "library",
     "license": "MIT",
     "minimum-stability": "dev",
     "prefer-stable": true,
-    "keywords": ["symfony", "bundle", "etl", "pipeline", "cqs"],
+    "keywords": [
+        "etl",
+        "pipeline",
+        "cqs",
+        "workflow"
+    ],
     "require": {
         "php": ">=8.3",
-        "dragonmantank/cron-expression": "^3.6",
         "flow-php/etl": "~0.29.0",
         "flow-php/etl-adapter-csv": "~0.29.0",
         "flow-php/etl-adapter-json": "~0.29.0",
         "psr/log": "^2.0 || ^3.0",
-        "symfony/config": "^6.4 || ^7.0",
-        "symfony/console": "^6.4 || ^7.0",
-        "symfony/dependency-injection": "^6.4 || ^7.0",
         "symfony/expression-language": "^6.4 || ^7.0",
-        "symfony/http-kernel": "^6.4 || ^7.0",
-        "symfony/mailer": "^6.4 || ^7.0",
-        "symfony/messenger": "^6.4 || ^7.0",
-        "symfony/scheduler": "^6.4 || ^7.0",
-        "symfony/serializer": "^6.4 || ^7.0",
-        "symfony/workflow": "^6.4 || ^7.0",
         "symfony/yaml": "^6.4 || ^7.0",
         "webmozart/assert": "^1.11"
     },
@@ -30,7 +25,6 @@
         "phpstan/extension-installer": "^1.4",
         "phpstan/phpstan": "^2.1",
         "phpstan/phpstan-phpunit": "^2.0",
-        "phpstan/phpstan-symfony": "^2.0",
         "phpunit/phpunit": "^11.0",
         "symplify/easy-coding-standard": "^13.0"
     },
@@ -73,23 +67,7 @@
         ]
     },
     "conflict": {
-        "symfony/symfony": ">=8.0",
-        "symfony/config": ">=8.0",
-        "symfony/console": ">=8.0",
-        "symfony/dependency-injection": ">=8.0",
-        "symfony/event-dispatcher": ">=8.0",
         "symfony/expression-language": ">=8.0",
-        "symfony/http-foundation": ">=8.0",
-        "symfony/http-kernel": ">=8.0",
-        "symfony/mailer": ">=8.0",
-        "symfony/messenger": ">=8.0",
-        "symfony/mime": ">=8.0",
-        "symfony/property-access": ">=8.0",
-        "symfony/routing": ">=8.0",
-        "symfony/scheduler": ">=8.0",
-        "symfony/serializer": ">=8.0",
-        "symfony/validator": ">=8.0",
-        "symfony/workflow": ">=8.0",
         "symfony/yaml": ">=8.0"
     }
 }

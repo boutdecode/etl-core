@@ -1,9 +1,8 @@
-# ETLCoreBundle
+# ETLCore
 
-A Symfony Bundle providing a configurable ETL (Extract / Transform / Load) pipeline engine built on top of Domain-Driven Design, CQS, Symfony Messenger, Symfony Workflow and Flow-PHP.
+A framework-agnostic PHP library providing a configurable ETL (Extract / Transform / Load) pipeline engine built on top of Domain-Driven Design, CQS and Flow-PHP. The Symfony integration (Messenger, Workflow, Scheduler, Console, Mailer, Doctrine, API) is provided by [`boutdecode/etl-bundle`](https://github.com/boutdecode/etl-bundle).
 
 [![PHP Version](https://img.shields.io/badge/PHP-8.3%20%7C%208.4%20%7C%208.5-blue)](https://php.net/)
-[![Symfony](https://img.shields.io/badge/Symfony-6.4%20%7C%207.x-green)](https://symfony.com/)
 [![License](https://img.shields.io/badge/License-MIT-yellow)](LICENSE)
 
 ---
@@ -13,9 +12,8 @@ A Symfony Bundle providing a configurable ETL (Extract / Transform / Load) pipel
 | Dependency | Version |
 |---|---|
 | PHP | `>= 8.3` |
-| Symfony | `^6.4 \|\| ^7.0` |
-| Doctrine ORM | `^3.6` |
-| Flow-PHP ETL | `~0.25` |
+| Flow-PHP ETL | `~0.29` |
+| Symfony (integration) | via `boutdecode/etl-bundle` |
 
 ---
 
@@ -544,12 +542,12 @@ php bin/console doctrine:migrations:migrate
 
 ```
 src/
-├── Core/                           # Central domain (Pipeline, Step, Context)
-├── ETL/                            # ETL logic (Extract, Transform, Load)
-├── Run/                            # Execution engine & middleware
-├── CQS/                            # Command / Query Separation
+├── Core/Domain/                    # Pipeline, Step, Workflow models, Context DTO, persister/provider/factory contracts
+├── ETL/                            # ETL logic (step abstractions, resolver, Flow-PHP steps)
+├── Run/                            # Execution engine, middleware chains, workflow & scheduler contracts
+├── CQS/                            # CommandBus / QueryBus contracts (Command / Query Separation)
 ├── Statistics/                     # Pre-aggregated pipeline execution statistics
-└── Notifications/                  # Success/failure notifications (Email, …)
+└── Notifications/                  # Success/failure notifications (contracts, middleware)
 ```
 
 ### Key patterns
@@ -561,7 +559,7 @@ src/
 | Middleware chain | `Run/Domain/Middleware/` |
 | Strategy (pluggable steps) | `ETL/Domain/Model/` + `ExecutableStep` tag |
 | Strategy (pluggable notification providers) | `Notifications/Domain/Model/` + `NotificationProvider` tag |
-| State machine | `pipeline_lifecycle` Symfony Workflow |
+| State machine | `PipelineWorkflow` contract, implemented with Symfony Workflow in etl-bundle |
 
 ---
 
