@@ -80,22 +80,10 @@ At runtime the `StepResolver` bridges the two: it looks up the `ExecutableStep` 
 composer require boutdecode/etl-core-bundle
 ```
 
-If you are **not** using Symfony Flex, register the bundle manually:
-
-```php
-// config/bundles.php
-return [
-    // ...
-    BoutDeCode\ETLCoreBundle\BoutDeCodeETLCoreBundle::class => ['all' => true],
-];
-```
-
-```yaml
-// config/packages/boutdecode_etl_core.yaml
-
-imports:
-    - { resource: "@BoutDeCodeETLCoreBundle/Resources/config/config.yaml" }
-```
+The Symfony wiring (bundle, configuration, service definitions, Messenger and Workflow
+configuration) now lives in [`boutdecode/etl-bundle`](https://github.com/boutdecode/etl-bundle).
+Install it to use this library in a Symfony application and register
+`BoutDeCode\ETLBundle\BoutDeCodeETLBundle`; the `boutdecode_etl_core` configuration key is unchanged.
 
 ---
 
@@ -556,16 +544,6 @@ php bin/console doctrine:migrations:migrate
 
 ```
 src/
-├── ETLCoreBundle.php               # Bundle entry point
-├── DependencyInjection/
-│   ├── ETLCoreExtension.php        # Loads services, exposes config parameters
-│   └── Configuration.php           # Config tree (boutdecode_etl_core:)
-├── Resources/config/
-│   ├── services.yaml               # Service definitions & tagged iterators
-│   ├── config.yaml                 # Root import (messenger + workflow)
-│   └── packages/
-│       ├── messenger.yaml          # Buses & routing
-│       └── workflow.yaml           # pipeline_lifecycle state machine
 ├── Core/                           # Central domain (Pipeline, Step, Context)
 ├── ETL/                            # ETL logic (Extract, Transform, Load)
 ├── Run/                            # Execution engine & middleware

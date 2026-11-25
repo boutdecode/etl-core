@@ -7,7 +7,7 @@ namespace BoutDeCode\ETLCoreBundle\CQS\Application\Operation\Command;
 interface CommandBus
 {
     /**
-     * @param array<\Symfony\Component\Messenger\Stamp\StampInterface> $stamps
+     * @param array<object> $stamps transport-specific metadata, interpreted by the bus implementation
      */
     public function dispatch(Command $command, array $stamps = []): mixed;
 }

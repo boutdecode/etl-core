@@ -8,9 +8,7 @@
 - Test namespace: `BoutDeCode\ETLCoreBundle\Tests\`
 - Symfony compatibility: `^6.4 || ^7.0`
 - PHP: `>= 8.3`
-- Entry point: `src/BoutDeCodeETLCoreBundle.php`
-- DI extension: `src/DependencyInjection/ETLCoreExtension.php`
-- Config tree key: `boutdecode_etl_core`
+- Symfony bundle, DI extension, compiler passes and service/package YAML live in `boutdecode/etl-bundle` (`BoutDeCode\ETLBundle\`). Config tree key: `boutdecode_etl_core`.
 
 This is a **bundle, not a Symfony application**. There is no `bin/console`, no `.env`, no `config/` app directory, no `public/` folder. Do not add any of those.
 
@@ -20,16 +18,6 @@ This is a **bundle, not a Symfony application**. There is no `bin/console`, no `
 
 ```
 src/
-├── ETLCoreBundle.php               # Bundle class — registers autoconfiguration tags
-├── DependencyInjection/
-│   ├── ETLCoreExtension.php        # Loads services.yaml, exposes config params
-│   └── Configuration.php           # Config tree (boutdecode_etl_core:)
-├── Resources/config/
-│   ├── services.yaml               # Service wiring & tagged iterators
-│   └── packages/
-│       ├── messenger.yaml          # 3 buses (command/query/event) + routing
-│       ├── workflow.yaml           # pipeline_lifecycle state machine
-│       └── doctrine.yaml           # ORM entity mappings
 ├── Core/                           # Central domain: Pipeline, Step, Workflow, Context
 │   ├── Domain/
 │   │   ├── DTO/                    # Context (the central pass-through object)
@@ -187,10 +175,10 @@ composer test:integration
 
 ## Service configuration
 
-- Services are auto-wired and auto-configured via `src/Resources/config/services.yaml`.
+- Services are wired by `boutdecode/etl-bundle` (`src/Resources/config/core_services.yaml` and `core_prototype.php`).
 - The three Messenger bus IDs are: `command.bus`, `query.bus`, `event.bus`.
 - Tagged iterator IDs: `boutdecode_etl_core.executable_step`, `boutdecode_etl_core.step_middleware`, `boutdecode_etl_core.pipeline_middleware`.
-- When adding a new built-in middleware, register it explicitly in `services.yaml` with its tag and priority — do not rely solely on autowiring for tagged services.
+- When adding a new built-in middleware, register it explicitly in etl-bundle's `core_services.yaml` with its tag and priority — do not rely solely on autowiring for tagged services.
 
 ---
 

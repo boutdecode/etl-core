@@ -7,7 +7,7 @@ namespace BoutDeCode\ETLCoreBundle\CQS\Application\Operation\Query;
 interface QueryBus
 {
     /**
-     * @param array<\Symfony\Component\Messenger\Stamp\StampInterface> $stamps
+     * @param array<object> $stamps transport-specific metadata, interpreted by the bus implementation
      */
     public function ask(Query $query, array $stamps = []): mixed;
 }
