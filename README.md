@@ -33,7 +33,7 @@ Each stage is implemented as a **Step** — a single, focused unit of work. Step
 
 ### Workflow vs Pipeline
 
-These two terms look similar but represent fundamentally different things in this bundle:
+These two terms look similar but represent fundamentally different things in this library:
 
 **Workflow — the reusable template**
 
@@ -49,7 +49,7 @@ A `Workflow` has no notion of time, data, or execution state. It never runs by i
 A `Pipeline` is a concrete, time-bound instance created from a `Workflow`. It represents *one specific run*:
 - it holds the actual **input data** for that run (e.g. path to the file to import)
 - it may **override** the step configuration for that run specifically
-- it carries a **status** (`pending` → `in_progress` → `completed` / `failed`) managed by a Symfony Workflow state machine
+- it carries a **status** (`pending` → `in_progress` → `completed` / `failed`) managed through the `PipelineWorkflow` contract (a Symfony Workflow state machine in etl-bundle)
 - it records timestamps (`scheduledAt`, `startedAt`, `finishedAt`)
 
 Think of it as an *object instantiated from a class* — or a *ticket raised against a recipe*.
@@ -66,7 +66,7 @@ The same word "step" covers two distinct things:
 | Concept | Where | Role |
 |---|---|---|
 | `Step` (config) | Stored with the `Pipeline` | Carries `code`, `order`, and per-step `configuration`. A value object — no logic. |
-| `ExecutableStep` (service) | Symfony DI container | Implements the actual ETL logic in `process(Context)`. Tagged `boutdecode_etl_core.executable_step`. |
+| `ExecutableStep` (service) | Your container | Implements the actual ETL logic in `process(Context)`. Registered under the `code` of `#[AsExecutableStep]` (etl-bundle: tag `boutdecode_etl_core.executable_step`). |
 
 At runtime the `StepResolver` bridges the two: it looks up the `ExecutableStep` service whose tag matches `Step::getCode()`, clones it, applies the step configuration, and hands it to the execution chain.
 
@@ -78,66 +78,20 @@ At runtime the `StepResolver` bridges the two: it looks up the `ExecutableStep` 
 composer require boutdecode/etl-core-bundle
 ```
 
-The Symfony wiring (bundle, configuration, service definitions, Messenger and Workflow
-configuration) now lives in [`boutdecode/etl-bundle`](https://github.com/boutdecode/etl-bundle).
-Install it to use this library in a Symfony application and register
-`BoutDeCode\ETLBundle\BoutDeCodeETLBundle`; the `boutdecode_etl_core` configuration key is unchanged.
+This package has no framework dependency. To use it in a Symfony application, install [`boutdecode/etl-bundle`](https://github.com/boutdecode/etl-bundle), which provides the bundle, the configuration (`boutdecode_etl_core` key: notifications, purge, statistics, logging), the Messenger buses, the Workflow state machine, the Scheduler, the console command and the optional Doctrine / API Platform layers.
 
----
+The service identifiers (bus names `boutdecode_etl_core.command.bus` / `boutdecode_etl_core.query.bus`, tags `boutdecode_etl_core.executable_step`, `boutdecode_etl_core.notification_provider`, `boutdecode_etl_core.step_middleware`, `boutdecode_etl_core.pipeline_middleware`) are defined by that bundle.
 
-## Configuration
-
-No configuration is required to get started — the bundle works out of the box with sensible defaults. The configurable keys under `boutdecode_etl_core:` are the [Notifications](#notifications) email settings and the [pipeline purge scheduler](#purging-old-pipelines):
-
-```yaml
-# config/packages/boutdecode_etl_core.yaml
-boutdecode_etl_core:
-    notifications:
-        email:
-            from: 'noreply@example.com'  # default: 'noreply@example.com'
-            to: []                       # default: [] (no email sent)
-            subject_prefix: '[ETL]'      # default: '[ETL]'
-    purge:
-        enabled: false             # default: false — purge scheduler is opt-in
-        retention_days: 30         # default: 30 — pipelines older than N days get purged
-        cron_expression: '0 3 * * *'  # default: '0 3 * * *' — when the purge job runs
-    statistics:
-        enabled: true              # default: true — set to false to stop recording workflow statistics
-    logging:
-        level: info                # default: info — none | error | warning | info | debug
-```
-
-### Logging verbosity
-
-`logging.level` controls how much the bundle writes to your PSR-3 logger:
-
-| Level | Behaviour |
-|---|---|
-| `none` | Nothing is logged. |
-| `error` / `warning` | Failures only. |
-| `info` (default) | Lifecycle messages with a **summary** of the context (pipeline, step, errors) — no input/result payloads; bus logs contain the command/query name only. |
-| `debug` | Full normalized `Context`, full command/response payloads and exception stack traces (very verbose). |
-
-All other service IDs, tags, and bus names are fixed constants defined by the bundle itself:
-
-| Constant | Value |
-|---|---|
-| Command bus | `boutdecode_etl_core.command.bus` |
-| Query bus | `boutdecode_etl_core.query.bus` |
-| Executable step tag | `boutdecode_etl_core.executable_step` |
-| Notification provider tag | `boutdecode_etl_core.notification_provider` |
-| Step middleware tag | `boutdecode_etl_core.step_middleware` |
-| Pipeline middleware tag | `boutdecode_etl_core.pipeline_middleware` |
-
+Outside Symfony, instantiate the `StepResolver`, the middleware chains and the `CommandBus` / `QueryBus` implementations yourself, using the interfaces defined here.
 ---
 
 ## Data
 
 ### Entities
 
-The bundle does **not** ship Doctrine entities. You must create them in your application and then generate the migrations.
+The library does **not** ship Doctrine entities. [`boutdecode/etl-bundle`](https://github.com/boutdecode/etl-bundle) provides ready-made Doctrine entities, repositories and factories; otherwise you must create them in your application and then generate the migrations.
 
-The bundle provides abstract base classes to extend and interfaces to implement:
+The library provides abstract base classes to extend and interfaces to implement:
 
 | What to create | Extends | Implements |
 |---|---|---|
@@ -720,24 +674,7 @@ final class CsvFileLoadStep extends AbstractLoaderStep
 
 ### 3. Register the step
 
-All classes that implement `ExecutableStep` (which all three abstract base classes do) are **automatically tagged** `boutdecode_etl_core.executable_step` via `_instanceof` — no manual service configuration is required as long as your class is picked up by Symfony's autowiring.
-
-```yaml
-# config/services.yaml  (standard Symfony service autodiscovery — nothing extra needed)
-App\ETL\Step\:
-    resource: '../src/ETL/Step/'
-    autowire: true
-    autoconfigure: true
-```
-
-If for any reason you need to register a step explicitly:
-
-```yaml
-# config/services.yaml
-App\ETL\Step\MyCsvExtractorStep:
-    tags:
-        - { name: boutdecode_etl_core.executable_step }
-```
+Every `ExecutableStep` must be registered in your framework's container under the identifier given by `#[AsExecutableStep]`, so that the `StepResolver` can find it. With [`boutdecode/etl-bundle`](https://github.com/boutdecode/etl-bundle) (Symfony), classes implementing `ExecutableStep` are tagged `boutdecode_etl_core.executable_step` automatically as soon as they are autowired — no manual service configuration is required. See its README for details.
 
 ### 4. Reference the step in a Workflow
 
@@ -799,11 +736,11 @@ class MyService
 
 ### Running a pipeline from a Workflow
 
-The bundle ships one built-in command: `ExecuteWorkflowCommand`. It takes a persisted pipeline ID and triggers the full middleware chain asynchronously.
+The library ships one built-in command: `ExecuteWorkflowCommand`. It takes a persisted pipeline ID and triggers the full middleware chain.
 
 #### Step 1 — Implement `PipelineFactory`
 
-The bundle provides the `PipelineFactory` interface but no concrete implementation — you must provide one (typically a Doctrine-backed service):
+The library provides the `PipelineFactory` interface but no concrete implementation — you must provide one (etl-bundle ships a Doctrine-backed one):
 
 ```php
 // src/Factory/PipelineFactory.php
@@ -846,7 +783,7 @@ final class PipelineFactory implements PipelineFactoryInterface
 }
 ```
 
-The bundle's `DataInterfaceAliasPass` compiler pass automatically creates the DI alias as soon as your class is registered as a service — no manual wiring needed.
+With etl-bundle, the interface is aliased to your service automatically as soon as your class is registered — no manual wiring needed.
 
 #### Step 2 — Create and persist the Pipeline
 
@@ -896,8 +833,7 @@ final class StartImportHandler
         );
 
         // ExecuteWorkflowCommand implements AsyncCommand:
-        // routed to an async Messenger transport if one is configured,
-        // otherwise handled synchronously.
+        // the bus implementation decides whether it runs now or is queued.
         $this->commandBus->dispatch(
             new ExecuteWorkflowCommand(pipelineId: $pipeline->getId())
         );
@@ -905,7 +841,7 @@ final class StartImportHandler
 }
 ```
 
-> **Note:** `ExecuteWorkflowCommand` implements `AsyncCommand`. If you configure a Symfony Messenger transport for the `async` routing key the execution will be deferred to a worker. The pipeline must be in `PipelineStatus::PENDING` — if it is already `IN_PROGRESS`, `COMPLETED`, or `FAILED` the handler returns silently without re-running it.
+> **Note:** `ExecuteWorkflowCommand` implements `AsyncCommand`: the bus implementation decides how to defer it (etl-bundle routes it to the `async` Messenger transport). Only a pipeline in `PipelineStatus::SCHEDULED` is executed (`IsPipelineExecutable`) — in any other status (`PENDING`, `IN_PROGRESS`, `COMPLETED`, `FAILED`) the handler returns silently without running it.
 
 #### Reading the results
 
@@ -951,26 +887,13 @@ $pipeline = $this->pipelineFactory->createFromWorkflow($workflow, 'Import custom
 
 ### Running a workflow from the CLI
 
-```bash
-# Existing workflow, looked up through WorkflowProvider
-bin/console etl:workflow:execute my-workflow-code
-
-# Workflow described in a YAML or JSON file (built as an InMemoryWorkflow)
-bin/console etl:workflow:execute --file workflow.yaml
-
-# Optional pipeline input, as a JSON object
-bin/console etl:workflow:execute --file workflow.yaml --input '{"foo": "bar"}'
-```
-
-Pass either a workflow code or `--file`, not both. The file uses the keys accepted by `InMemoryWorkflow::fromArray()`:
+The `etl:workflow:execute` console command (workflow code, or `--file workflow.yaml|json`, optional `--input`) is provided by [`boutdecode/etl-bundle`](https://github.com/boutdecode/etl-bundle). The file uses the keys accepted by `InMemoryWorkflow::fromArray()` and is read by `WorkflowFileLoader`:
 
 ```yaml
 name: Import customers
 step_configuration:
   - { code: app.extractor.my_csv, name: extract_customers, order: 1, configuration: { source: /data/customers.csv } }
 ```
-
-A Pipeline is created and persisted (through your `PipelinePersister`) in both modes, then run synchronously. A workflow loaded from a file is not persisted. The command exits with a failure code when the pipeline is not executable or when a step reports an error.
 
 ---
 
@@ -994,6 +917,8 @@ final class AuditPipelineMiddleware implements Middleware
 }
 ```
 
+Register the middleware in your framework integration with the pipeline-level or step-level tag and a priority (higher runs first). With [`boutdecode/etl-bundle`](https://github.com/boutdecode/etl-bundle):
+
 ```yaml
 # config/services.yaml
 App\Middleware\AuditPipelineMiddleware:
@@ -1001,9 +926,7 @@ App\Middleware\AuditPipelineMiddleware:
         - { name: boutdecode_etl_core.pipeline_middleware, priority: 50 }
 ```
 
-### Step middleware
-
-Same pattern, tag name: `boutdecode_etl_core.step_middleware`.
+For a step-level middleware, use the tag `boutdecode_etl_core.step_middleware`.
 
 Built-in middleware priority reference:
 
@@ -1026,7 +949,7 @@ Built-in middleware priority reference:
 
 ## Statistics
 
-The bundle tracks two complementary views of pipeline execution. After each run, `PipelineStatisticMiddleware` (priority -60) automatically updates both records.
+The library tracks two complementary views of pipeline execution. After each run, `PipelineStatisticMiddleware` (priority -60) automatically updates both records.
 
 ### `WorkflowStatistic` — pre-aggregated counters
 
@@ -1069,7 +992,7 @@ Seven interfaces must be provided by the consuming application (same pattern as 
 | `WorkflowExecutionStatisticPersister` | `create()` (append-only) |
 | `PipelineHistoryProvider` | `findByPipeline()` and `findByPipelineBetween()` for raw history queries |
 
-`DataInterfaceAliasPass` registers their aliases automatically.
+[`boutdecode/etl-bundle`](https://github.com/boutdecode/etl-bundle) provides Doctrine implementations of all of them, and aliases the interfaces your own implementations register.
 
 ### Querying statistics
 
@@ -1104,7 +1027,7 @@ $histories = $this->queryBus->dispatch(new GetPipelineHistoriesQuery(
 
 ## Purging old Pipelines
 
-The bundle can automatically delete old `Pipeline` runs so that storage doesn't grow unbounded. This is handled by a scheduled job (`PurgeOldPipelines`, registered in `ETLScheduler`, daily at `0 3 * * *` by default) that is **disabled by default**.
+Old `Pipeline` runs can be deleted so that storage doesn't grow unbounded. The core only defines the persistence contracts it relies on (below); the scheduled job (`PurgeOldPipelines`) lives in the integration (etl-bundle: daily at `0 3 * * *` by default, **disabled by default**).
 
 ### What gets purged
 
@@ -1114,20 +1037,11 @@ Pipelines in a terminal state (`COMPLETED` or `FAILED`) whose `finishedAt` is ol
 
 ### Enabling the scheduler
 
-```yaml
-# config/packages/boutdecode_etl_core.yaml
-boutdecode_etl_core:
-    purge:
-        enabled: true                  # default: false
-        retention_days: 30             # default: 30 — minimum: 1
-        cron_expression: '0 3 * * *'   # default: '0 3 * * *' — any valid cron expression
-```
-
-`cron_expression` accepts any expression supported by `symfony/scheduler`'s `RecurringMessage::cron()` (standard 5-field cron syntax), and is validated at container-compile time.
+The scheduled job (`PurgeOldPipelines`, registered in `ETLScheduler`) and its `boutdecode_etl_core.purge.*` settings (`enabled`, `retention_days`, `cron_expression`) are provided by [`boutdecode/etl-bundle`](https://github.com/boutdecode/etl-bundle). See its README.
 
 ### Interfaces to implement
 
-Purging introduces the bundle's first delete capability. In addition to the existing Pipeline/PipelineHistory/StepHistory interfaces, the consuming application must implement:
+Purging introduces the library's first delete capability. In addition to the existing Pipeline/PipelineHistory/StepHistory interfaces, the consuming application must implement:
 
 | Interface | New method | Role |
 |---|---|---|
@@ -1164,7 +1078,7 @@ final readonly class DoctrinePipelineProvider implements PipelineProvider
 
 ## Notifications
 
-The bundle can notify external channels when a `Pipeline` run completes. After each run, `NotificationMiddleware` (priority `-70`, right after `PipelineStatisticMiddleware`) inspects the outcome and, if the `Workflow` opted in, dispatches a `NotificationMessage` to one or more `NotificationProvider` implementations. Only `EmailNotificationProvider` ships with the bundle today, but the provider registry supports any number of implementations (Slack, SMS, …).
+The library can notify external channels when a `Pipeline` run completes. After each run, `NotificationMiddleware` (priority `-70`, right after `PipelineStatisticMiddleware`) inspects the outcome and, if the `Workflow` opted in, dispatches a `NotificationMessage` to one or more `NotificationProvider` implementations. The provider registry supports any number of implementations (email, Slack, SMS, …); an email provider ships with etl-bundle.
 
 Sending a notification never fails the pipeline: if a provider throws, the error is logged via the `Logger` port and the other providers still run.
 
@@ -1197,23 +1111,9 @@ $workflow = $workflowFactory->create(
 | `isNotifyOnFailure()` | `bool` | `false` | Notify when the pipeline completes with errors |
 | `getNotificationProviders()` | `string[]|null` | `null` (all registered providers) | Codes of the `NotificationProvider` services to use for this workflow |
 
-### Configuring the Email provider
+### Email provider
 
-Recipients and sender are configured **globally**, at the bundle level (not per `Workflow`):
-
-```yaml
-# config/packages/boutdecode_etl_core.yaml
-boutdecode_etl_core:
-    notifications:
-        email:
-            from: 'noreply@example.com'
-            to: ['ops@example.com', 'alerts@example.com']
-            subject_prefix: '[ETL]'
-```
-
-If `to` is left empty, `EmailNotificationProvider` silently skips sending.
-
-The email is sent as HTML and includes the `Pipeline` details (id, name, scheduled/started/finished timestamps, duration) and the pipeline's result rendered inside a `<pre>` block.
+`EmailNotificationProvider` (Symfony Mailer) and its `boutdecode_etl_core.notifications.email.*` settings (`from`, `to`, `subject_prefix`) are provided by [`boutdecode/etl-bundle`](https://github.com/boutdecode/etl-bundle). See its README.
 
 ### Implementing a custom notification provider
 
@@ -1240,7 +1140,7 @@ final class SlackNotificationProvider implements NotificationProvider
 }
 ```
 
-2. The class is **automatically tagged** `boutdecode_etl_core.notification_provider` by `NotificationProviderTagPass` — no manual service configuration is required.
+2. In a Symfony application, `boutdecode/etl-bundle` tags the class `boutdecode_etl_core.notification_provider` automatically — no manual service configuration is required.
 3. Reference its `code` from a `Workflow`'s `notifications.providers` configuration (or omit `providers` to notify through every registered provider).
 
 ---
@@ -1258,7 +1158,7 @@ composer test:unit
 composer test:integration
 ```
 
-Current status: **519 unit tests, 3 integration tests — all passing**.
+Current status: **526 unit tests, 9 integration tests — all passing**.
 
 ---
 
